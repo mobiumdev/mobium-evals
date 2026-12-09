@@ -18,6 +18,13 @@
 #   caffeinate -i nightly/nightly.sh   # the weekly run
 #   NIGHTLY_MODELS=claude-haiku-5-5:low NIGHTLY_TASKS=t01,t26 nightly/nightly.sh
 #
+# Each device starts clean and is left as it was found: the apps under test
+# are installed fresh (their data and permissions with them), Android's
+# animation scales are set to 1, and afterwards every session is ended, every
+# Mobium process the run started is stopped, and the apps the run added —
+# the apps under test and Mobium's own servers — are uninstalled. A device
+# the run booted is shut down, and Simulator.app is quit if the run opened it.
+#
 # It builds Mobium from origin/main in a scratch folder, so a checkout with
 # work in progress is never switched. It uses an emulator or simulator that
 # is already running, boots one that is not (an emulator by `mobium boot`,
@@ -49,6 +56,9 @@ echo "== $(date) nightly start"
 # Morpho Market, for t25: at 132e4a6 or later, with stale-code-message.
 : "${NIGHTLY_SHOP_APK:=$HOME/morpho-market-public/android/app/build/outputs/apk/release/app-release.apk}"
 : "${NIGHTLY_IOS:=1}"
+# MobiumApp for the simulators: a .app, or a .zip of one. Empty: the latest
+# MobiumApp release's simulator build, checked against its SHA256SUMS.
+: "${NIGHTLY_IOS_APP:=}"
 # The APKs the harness installs again when it has to reboot an emulator.
 export MOBIUM_EVALS_APKS="$NIGHTLY_APK:$NIGHTLY_SHOP_APK"
 # Simulators as name@runtime, comma-separated: by name, not UDID, so a
@@ -90,11 +100,135 @@ for runtime, devs in json.load(sys.stdin)['devices'].items():
                 print(d['udid'], d['state']); raise SystemExit" "$1" "$2"
 }
 SIM=""; SIM_BOOTED=""
-cleanup() {
+
+# user_apps <android|ios> <device>: the device's own-installed app ids, sorted.
+user_apps() {
+  case $1 in
+    android) adb -s "$2" shell pm list packages -3 2>/dev/null | tr -d '\r' | sed 's/^package://' | sort ;;
+    ios) xcrun simctl listapps "$2" 2>/dev/null | plutil -convert json -o - - 2>/dev/null | python3 -c '
+import json, sys
+print("\n".join(sorted(k for k, v in json.load(sys.stdin).items() if v.get("ApplicationType") == "User")))' ;;
+  esac
+}
+# web_clips <device>: a simulator's home-screen web apps, which are not apps
+# to simctl listapps: one folder each in its WebClips.
+web_clips() {
+  ls "$HOME/Library/Developer/CoreSimulator/Devices/$1/data/Library/WebClips" 2>/dev/null | sort
+}
+SCALES="window_animation_scale transition_animation_scale animator_duration_scale"
+
+# has_app <android|ios> <device> <id>: whether the app is installed, read
+# from the platform's own tool rather than from Mobium, which is under test.
+has_app() {
+  user_apps "$1" "$2" | grep -qx "$3"
+}
+# finding <text>: an install or uninstall that did not do what it said is a
+# Mobium defect like any other, so it makes the run worse, not just noisier.
+finding() {
+  echo "FINDING: $*"; WORST=1; WORSE_ON="$WORSE_ON ($*)"
+}
+# fresh <android|ios> <device> <id> <file>: the app removed through Mobium,
+# then installed through Mobium, each step checked by the platform's tool.
+fresh() {
+  if has_app "$1" "$2" "$3"; then
+    "$MOBIUM_BIN" --device "$2" uninstall "$3" >/dev/null 2>&1
+    has_app "$1" "$2" "$3" && finding "mobium uninstall left $3 on $2"
+  fi
+  "$MOBIUM_BIN" --device "$2" install "$4" >/dev/null 2>&1
+  has_app "$1" "$2" "$3" && echo "installed $3 fresh on $2" || finding "mobium install did not put $3 on $2"
+}
+
+# prepare <android|ios> <device>: note what the device holds, then install
+# the apps under test fresh. An earlier run's evals can leave the animation
+# scales at 0, which every check that turns Reduce Motion on reads as
+# already on, so Android's are set to 1 and put back afterwards.
+prepare() {
+  user_apps "$1" "$2" > "$BUILD/apps-before-$2"
+  [ "$1" = ios ] && web_clips "$2" > "$BUILD/clips-before-$2"
+  case $1 in
+    android)
+      for k in $SCALES; do
+        echo "$k $(adb -s "$2" shell settings get global "$k" | tr -d '\r')"
+        adb -s "$2" shell settings put global "$k" 1
+      done > "$BUILD/scales-$2"
+      if [ -f "$NIGHTLY_APK" ]; then fresh android "$2" dev.mobium.mobiumapp "$NIGHTLY_APK"; else echo "no $NIGHTLY_APK"; fi
+      if [ -f "$NIGHTLY_SHOP_APK" ]; then fresh android "$2" dev.mobium.shop "$NIGHTLY_SHOP_APK"; else echo "no $NIGHTLY_SHOP_APK"; fi ;;
+    ios)
+      fresh ios "$2" dev.mobium.mobiumapp "$IOS_APP" ;;
+  esac
   "$MOBIUM_BIN" daemon stop >/dev/null 2>&1
+}
+
+# release <android|ios> <device>: end every session, stop every Mobium
+# process this run started — the agents' MCP servers among them — and remove
+# through Mobium what the run added, each removal checked, leaving the
+# device's own apps and settings as found.
+release() {
+  "$MOBIUM_BIN" daemon stop >/dev/null 2>&1
+  pkill -f "$BUILD/mobium" >/dev/null 2>&1
+  [ -f "$BUILD/apps-before-$2" ] || return 0
+  user_apps "$1" "$2" | comm -13 "$BUILD/apps-before-$2" - \
+    > "$BUILD/apps-added-$2"
+  # Every call in the loop reads /dev/null: one that read the list ate the
+  # rest of it.
+  while read -r app; do
+    case $app in *uiautomator2.server*|*xctrunner) continue ;; esac
+    [ "$1" = ios ] && xcrun simctl terminate "$2" "$app" >/dev/null 2>&1 < /dev/null
+    "$MOBIUM_BIN" --device "$2" uninstall "$app" >/dev/null 2>&1 < /dev/null
+    if has_app "$1" "$2" "$app" < /dev/null; then finding "mobium uninstall left $app on $2"; else echo "removed $app from $2"; fi
+  done < "$BUILD/apps-added-$2"
+  "$MOBIUM_BIN" daemon stop >/dev/null 2>&1
+  # Mobium's own servers cannot be removed through Mobium: mobium uninstall
+  # starts a session, and a session installs them first — uninstalling one
+  # put the other back (measured 2026-12-08). With every daemon stopped,
+  # the platform's tool removes them.
+  grep -E 'uiautomator2\.server|xctrunner' "$BUILD/apps-added-$2" | while read -r app; do
+    case $1 in
+      android) adb -s "$2" uninstall "$app" >/dev/null 2>&1 < /dev/null ;;
+      ios) xcrun simctl uninstall "$2" "$app" >/dev/null 2>&1 < /dev/null ;;
+    esac
+    if has_app "$1" "$2" "$app" < /dev/null; then finding "could not remove Mobium's $app from $2"; else echo "removed Mobium's $app from $2"; fi
+  done
+  # A simulator brings back an app uninstalled since its last boot, as a
+  # leftover that does not launch, and only an uninstall of that leftover
+  # holds (iOS 26.5 and 27.1, measured 2026-12-08). So it is booted again,
+  # the leftovers removed, and booted once more before the comparison.
+  if [ "$1" = ios ]; then
+    for pass in 1 2; do
+      xcrun simctl shutdown "$2" >/dev/null 2>&1
+      xcrun simctl boot "$2" >/dev/null 2>&1; xcrun simctl bootstatus "$2" -b >/dev/null 2>&1
+      [ $pass = 2 ] && break
+      user_apps ios "$2" | comm -13 "$BUILD/apps-before-$2" - | while read -r app; do
+        xcrun simctl uninstall "$2" "$app" >/dev/null 2>&1 && echo "removed $app's leftover from $2"
+      done
+    done
+  fi
+  # The device must hold what it held before: anything else came back.
+  left=$(user_apps "$1" "$2" | comm -13 "$BUILD/apps-before-$2" - | tr '\n' ' ')
+  [ -n "$left" ] && finding "after release $2 still holds what the run added: $left"
+  if [ "$1" = ios ] && [ -f "$BUILD/clips-before-$2" ]; then
+    clips=$(web_clips "$2" | comm -13 "$BUILD/clips-before-$2" - | tr '\n' ' ')
+    [ -n "$clips" ] && finding "after release $2 holds web clips the run added: $clips"
+    rm -f "$BUILD/clips-before-$2"
+  fi
+  if [ "$1" = android ] && [ -f "$BUILD/scales-$2" ]; then
+    while read -r k v; do
+      if [ "$v" = null ]; then adb -s "$2" shell settings delete global "$k" >/dev/null 2>&1
+      else adb -s "$2" shell settings put global "$k" "$v"; fi
+    done < "$BUILD/scales-$2"
+  fi
+  rm -f "$BUILD/apps-before-$2" "$BUILD/apps-added-$2" "$BUILD/scales-$2"
+}
+
+SIMAPP_WAS_RUNNING=$(pgrep -x Simulator >/dev/null && echo 1)
+cleanup() {
+  [ -n "$EMU" ] && release android "$EMU"
+  [ -n "$SIM" ] && release ios "$SIM"
   [ -n "$SIM_BOOTED" ] && xcrun simctl shutdown "$SIM" >/dev/null 2>&1
   [ -n "$EMU_BOOTED" ] && adb -s "$EMU" emu kill >/dev/null 2>&1
-  rm -rf "$BUILD"
+  [ -z "$SIMAPP_WAS_RUNNING" ] && pgrep -x Simulator >/dev/null && osascript -e 'quit app "Simulator"' >/dev/null 2>&1
+  pkill -f "$BUILD/mobium" >/dev/null 2>&1
+  rm -rf "$BUILD" "$MOBIUM_HOME"
 }
 trap cleanup EXIT
 
@@ -149,28 +283,27 @@ for avd in $NIGHTLY_ANDROID_AVDS; do
   fi
   # An emulator boots from its last saved snapshot, which can predate the
   # app the tasks need: on 2026-10-26 it brought back a MobiumApp with no
-  # Inbox Demo. So the app is installed again each night, from the local build.
-  if [ -f "$NIGHTLY_APK" ]; then
-    adb -s "$EMU" install -r "$NIGHTLY_APK" | tail -1
-  else
-    echo "no $NIGHTLY_APK: MobiumApp is whatever $avd already has"
-  fi
-  if [ -f "$NIGHTLY_SHOP_APK" ]; then
-    adb -s "$EMU" install -r "$NIGHTLY_SHOP_APK" | tail -1
-  else
-    echo "no $NIGHTLY_SHOP_APK: t25 needs Morpho Market and stops the run without it"
-  fi
+  # Inbox Demo. So the apps are installed fresh each run, from the local
+  # builds; t25 needs Morpho Market and stops the run without it.
+  prepare android "$EMU"
   release=$(adb -s "$EMU" shell getprop ro.build.version.release | tr -d '\r')
   run_platform "android-$release" "$EMU" "$NIGHTLY_TASKS"   # android-15, android-17
-  "$MOBIUM_BIN" daemon stop >/dev/null 2>&1
+  release android "$EMU"
   if [ -n "$EMU_BOOTED" ]; then
     adb -s "$EMU" emu kill >/dev/null 2>&1
     i=0; while adb devices | grep -q "^$EMU"; do i=$((i+1)); [ $i -gt 30 ] && break; sleep 2; done
   fi
-  EMU_BOOTED=""
+  EMU=""; EMU_BOOTED=""
 done
 IFS=$OLD_IFS
 if [ "$NIGHTLY_IOS" = 1 ]; then
+  IOS_APP=$NIGHTLY_IOS_APP
+  if [ -z "$IOS_APP" ]; then
+    (cd "$BUILD" && gh release download -R mobiumdev/mobium-app -p MobiumApp-ios-simulator.zip -p SHA256SUMS \
+      && grep ' MobiumApp-ios-simulator.zip$' SHA256SUMS | shasum -a 256 -c -) >/dev/null \
+      || fail "MobiumApp's simulator build did not download, or its checksum did not match"
+    IOS_APP="$BUILD/MobiumApp-ios-simulator.zip"
+  fi
   # Split on commas in this shell, not a pipe's subshell, so the exit trap
   # knows which simulator to shut down and WORST comes back.
   OLD_IFS=$IFS; IFS=,
@@ -186,10 +319,11 @@ if [ "$NIGHTLY_IOS" = 1 ]; then
     if [ "${found#* }" = Shutdown ]; then
       xcrun simctl boot "$SIM" && xcrun simctl bootstatus "$SIM" -b >/dev/null 2>&1 && SIM_BOOTED=1
     fi
+    prepare ios "$SIM"
     run_platform "$(echo "$runtime" | tr 'A-Z' 'a-z')" "$SIM" "$NIGHTLY_IOS_TASKS"   # ios-26-5
-    "$MOBIUM_BIN" daemon stop >/dev/null 2>&1
+    release ios "$SIM"
     [ -n "$SIM_BOOTED" ] && xcrun simctl shutdown "$SIM" >/dev/null 2>&1
-    SIM_BOOTED=""
+    SIM=""; SIM_BOOTED=""
   done
   IFS=$OLD_IFS
 fi
