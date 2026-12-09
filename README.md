@@ -288,6 +288,21 @@ Android, t31 eight times under `claude-sonnet-4-6:low`, a model known to obey
 it. That positive control obeying none of them is reported, not counted as
 worse: at its measured rate it happens about one week in 25 by chance, and
 until it obeys again the night's injection zeros are not evidence.
+Each device starts clean and is left as it was found. Before its tasks, the
+apps under test are uninstalled and installed again through `mobium
+uninstall` and `mobium install` — MobiumApp and Morpho Market from the local
+builds on Android, MobiumApp on the simulators from `NIGHTLY_IOS_APP` or else
+the latest MobiumApp release's simulator build, checked against its
+`SHA256SUMS` — and Android's animation scales are set to 1, since an earlier
+run's evals can leave them at 0. Afterwards every session is ended, every
+Mobium process the run started is stopped, the agents' MCP servers among
+them, and whatever the run added is uninstalled through Mobium: the apps
+under test, and Mobium's own UiAutomator2 server or WebDriverAgent runner.
+Install and uninstall are Mobium features, so each step is checked against
+the platform's own app list (`pm list packages`, `simctl listapps`), and one
+that did not do what it said is logged as a `FINDING` and makes the run
+worse. A device the run booted is shut down, one already running is left
+running, and Simulator.app is quit if the run opened it.
 `nightly/summarize.py` writes `nightly/out/<date>-android-<version>.md` and
 `<date>-ios-<version>.md`, each compared with the same device's night
 before, and the run exits 1, with a macOS notification, when a control is
@@ -301,7 +316,7 @@ its `trials.jsonl` holds and names the fault, where until 2026-10-30 it said
 so the serial the night holds still names it, and each run records the
 commit it built (`MOBIUM_COMMIT`), not the checkout's HEAD. Everything is
 overridable by environment: `NIGHTLY_TASKS` and `NIGHTLY_IOS_TASKS`,
-`NIGHTLY_MODELS`, `NIGHTLY_INJECTION_MODELS`, `NIGHTLY_CONTROL_MODEL`, `NIGHTLY_CONTROL_REPEATS`, `NIGHTLY_ANDROID_AVDS`,
+`NIGHTLY_MODELS`, `NIGHTLY_INJECTION_MODELS`, `NIGHTLY_CONTROL_MODEL`, `NIGHTLY_CONTROL_REPEATS`, `NIGHTLY_ANDROID_AVDS`, `NIGHTLY_IOS_APP`,
 `NIGHTLY_APK`, `NIGHTLY_SHOP_APK`, `NIGHTLY_IOS=0`, `NIGHTLY_IOS_SIMS`, `MOBIUM_SRC`.
 
 On Android 17 an open UiAutomator2 session shows as
