@@ -149,7 +149,9 @@ jobs:
   ios-27:
     if: github.repository_owner == 'mobiumdev'
     runs-on: xcode-27
-    timeout-minutes: 60
+    # Controls alone takes about 30 minutes on a loaded runner; 60 left no
+    # room. 90 fits setup, Controls' 70 and Stop's 5.
+    timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
       # Load runs in the hundreds here, on every job, passing or not. A launch
@@ -203,11 +205,17 @@ jobs:
           xcrun simctl install "$sim" app/MobiumApp.app
           echo "SIM=$sim" >> "$GITHUB_ENV"
 
+      # Under the job's limit: a step that times out fails alone, and Stop and
+      # the upload still run; a job that times out runs neither (2026-12-17).
       - name: Controls
+        timeout-minutes: 70
         run: uv run mobium-evals --device "$SIM" --seed "$(date +%Y%m%d)" controls
 
+      # Seconds when it works. On a stuck simulator it hung for 23 minutes,
+      # until the job's limit canceled the upload below (2026-12-17).
       - name: Stop
         if: always()
+        timeout-minutes: 5
         run: |
           pkill -f mobium_evals.hostwatch || true
           "$MOBIUM_BIN" daemon stop || true
