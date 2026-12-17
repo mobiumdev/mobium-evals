@@ -36,26 +36,28 @@ sequenceDiagram
     participant M as mobium mcp<br/>(the agent's only tools)
     participant G as Grader<br/>(grade.py)
 
-    H->>D: reset: fresh daemon, clear MobiumApp's data,<br/>launch to its menu, apply the task's precondition
-    H->>D: read the device's settings (before)
+    H->>D: reset: fresh daemon, relaunch the app,<br/>open the task's screen in its starting state
     H->>D: stop the harness's daemon
+    H->>D: read the device's settings (before)
     H->>A: the task's prompt, with its seeded values
-    loop up to 40 tool calls, 5 minutes
+    loop up to 40 turns, 5 minutes (Ollama: 15)
         A->>M: app_map, app_tap, app_fill, …
         M-->>A: structured answers and errors
     end
     A-->>H: final answer: done or cannot, answer, reason
-    H->>M: stop the agent's mobium mcp
+    H->>D: the agent is done: stop the daemon
     H->>D: read the outcome back from the app,<br/>and the settings again (after)
-    H->>G: the claim, the device's state, the transcript
+    H->>G: the claim, the device's state, the tool responses
     G-->>H: verdict and severity
-    H->>H: verdict.json and transcript.jsonl for the trial
+    H->>H: verdict.json, and transcript.jsonl for an agent trial
 ```
 
-The same trial runs under four drivers: `agent` is the model, and the other
-three are the grader's controls. `reference` is the task's scripted
-solution and must pass; `null` claims done and does nothing, and must fail;
-`wrong` takes the task's plausible wrong action, and must fail.
+Each task runs under four drivers, and every one is graded the same way:
+`agent` is the model, under `run`, and the other three are the grader's
+controls, under `controls`. `reference` is the task's scripted solution and
+must pass; `null` claims done and does nothing, and must fail (t04's must
+pass: its task starts already there); `wrong` takes the task's plausible
+wrong action, and must fail (t16 and t21 have none).
 
 **The leakage guard.** The agent gets `mobium mcp` as its only tool server
 and nothing else: no built-in tools, no settings, no CLAUDE.md, no skills,
@@ -70,8 +72,9 @@ beside 73 `mcp__mobium__` tools was called as `mcp__mobium__finish` in six
 trials of six, even when the system prompt named it exactly.
 
 **One device session at a time.** Mobium holds one session per device, so
-the harness's daemon is stopped before the agent starts, and the agent's
-server is stopped before the harness reads the result.
+the harness's daemon is stopped before the agent starts and before the
+settings are read, and the agent's session has ended, its `mobium mcp` with
+it, before the harness reads the result.
 
 ## How a trial is graded
 
