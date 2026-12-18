@@ -1,5 +1,5 @@
 # Every task's controls, each night, on a GitHub-hosted Android 15 emulator
-# and an iOS 27 simulator: the reference solution must pass, and doing
+# and an iOS 26.5 simulator: the reference solution must pass, and doing
 # nothing and the wrong thing must fail. They drive no model and spend
 # nothing, so this runs free;
 # what it catches is the harness or Mobium no longer able to tell pass from
@@ -142,13 +142,15 @@ jobs:
             runs/
             ${{ runner.temp }}/emulator.log
 
-  # The tasks that run on iOS, on a new iPhone 18 Pro simulator (iOS 27.0)
-  # on the xcode-27 image: GitHub's macOS runners run iOS simulators, though
-  # not Android emulators. MobiumApp comes from its latest release; Mobium
+  # The tasks that run on iOS, on a new iPhone 17 Pro simulator (iOS 26.5)
+  # on the macos-26 image: GitHub's macOS runners run iOS simulators, though
+  # not Android emulators. Back to iOS 27 on xcode-27 when its image is fixed:
+  # since 20261216.0451 one booted simulator overloads it for good
+  # (actions/runner-images#15553). MobiumApp comes from its latest release; Mobium
   # builds WebDriverAgent for the simulator on first use, a few minutes.
-  ios-27:
+  ios-26:
     if: github.repository_owner == 'mobiumdev'
-    runs-on: xcode-27
+    runs-on: macos-26
     # Controls alone takes about 30 minutes on a loaded runner; 60 left no
     # room. 90 fits setup, Controls' 70 and Stop's 5.
     timeout-minutes: 90
@@ -184,15 +186,21 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - run: uv sync
 
+      - name: Image
+        run: |
+          mkdir -p runs
+          echo "$ImageOS $ImageVersion" | tee runs/image.txt
+          xcodebuild -version | tee -a runs/image.txt
+
       - name: Watch the host
         run: nohup uv run python -m mobium_evals.hostwatch runs/host.tsv > /dev/null 2>&1 &
 
       - name: Simulator and MobiumApp
         run: |
           runtime=$(xcrun simctl list runtimes -j | python3 -c 'import json, sys
-          rs = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS" and r["isAvailable"] and r["version"].startswith("27.0")]
+          rs = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS" and r["isAvailable"] and r["version"].startswith("26.5")]
           print(rs[0]["identifier"])')
-          sim=$(xcrun simctl create mobium-ci "iPhone 18 Pro" "$runtime")
+          sim=$(xcrun simctl create mobium-ci "iPhone 17 Pro" "$runtime")
           xcrun simctl boot "$sim"
           xcrun simctl bootstatus "$sim" -b > /dev/null
           # A download timed out here under the boot's load, 2026-11-05.
@@ -224,5 +232,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: controls-ios-27
+          name: controls-ios-26
           path: runs/
