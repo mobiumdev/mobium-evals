@@ -6,6 +6,12 @@
 # ci-failure: a later failure comments on it, and the next run that passes
 # comments and closes it, so the open issues are what is broken now.
 #
+# A job no runner took ran nothing, so it says nothing of the code. When that
+# is all that failed, the run's failed jobs are rerun once, 45 minutes later
+# so the shortage can pass, and the rerun's result is what counts. That
+# attempt is handled here, in this job: the run it completes is skipped
+# below, so it is never counted twice.
+#
 # The workflows it watches are listed by name below; one that is renamed
 # must be renamed here too.
 name: Failure issue
@@ -16,7 +22,8 @@ on:
     types: [completed]
 
 permissions:
-  actions: read
+  actions: write
+  checks: read
   issues: write
 
 jobs:
@@ -24,32 +31,74 @@ jobs:
     if: >
       github.event.workflow_run.event != 'pull_request' &&
       github.event.workflow_run.head_branch == github.event.repository.default_branch &&
-      contains(fromJSON('["failure", "timed_out", "success"]'), github.event.workflow_run.conclusion)
+      contains(fromJSON('["failure", "timed_out", "success"]'), github.event.workflow_run.conclusion) &&
+      !(github.event.workflow_run.run_attempt > 1 && github.event.workflow_run.triggering_actor.login == 'github-actions[bot]')
     runs-on: ubuntu-latest
+    # 45 minutes' wait, then the rerun's queue and its 90-minute jobs.
+    timeout-minutes: 180
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       RUN_ID: ${{ github.event.workflow_run.id }}
       RUN_URL: ${{ github.event.workflow_run.html_url }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
       NAME: ${{ github.event.workflow_run.name }}
       EVENT: ${{ github.event.workflow_run.event }}
       BRANCH: ${{ github.event.workflow_run.head_branch }}
       SHA: ${{ github.event.workflow_run.head_sha }}
       CONCLUSION: ${{ github.event.workflow_run.conclusion }}
     steps:
-      - name: Open, update or close the workflow's issue
+      - name: Rerun once if no runner took the failed jobs
+        id: retry
         run: |
+          [ "$CONCLUSION" != success ] && [ "$ATTEMPT" = 1 ] || exit 0
+          bad=$(gh run view "$RUN_ID" --json jobs \
+            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .databaseId')
+          [ -n "$bad" ] || exit 0
+          for id in $bad; do
+            gh api "repos/$GH_REPO/check-runs/$id/annotations" --jq '.[].message' \
+              | grep -q 'was not acquired by Runner' || exit 0
+          done
+          echo "No runner took job(s) $bad; rerunning them in 45 minutes."
+          sleep 2700
+          gh run rerun "$RUN_ID" --failed
+          until [ "$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq '"\(.run_attempt) \(.status)"')" = "2 completed" ]; do
+            sleep 60
+          done
+          {
+            echo "conclusion=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq .conclusion)"
+            echo "attempt=2"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Open, update or close the workflow's issue
+        env:
+          RETRIED_CONCLUSION: ${{ steps.retry.outputs.conclusion }}
+          RETRIED_ATTEMPT: ${{ steps.retry.outputs.attempt }}
+        run: |
+          CONCLUSION=${RETRIED_CONCLUSION:-$CONCLUSION}
+          ATTEMPT=${RETRIED_ATTEMPT:-$ATTEMPT}
           title="$NAME is failing"
           open=$(gh issue list --label ci-failure --state open --json number,title \
             --jq ".[] | select(.title == \"$title\") | .number" | head -1)
           if [ "$CONCLUSION" = success ]; then
-            [ -n "$open" ] && gh issue close "$open" --comment "Passing again: $RUN_URL ($EVENT on \`$BRANCH\`, ${SHA:0:7})."
+            [ -n "$open" ] && gh issue close "$open" --comment "Passing again: $RUN_URL ($EVENT on \`$BRANCH\`, ${SHA:0:7}, attempt $ATTEMPT)."
             exit 0
           fi
-          failed=$(gh run view "$RUN_ID" --json jobs --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out")
-            | "- **\(.name)**: \([.steps[] | select(.conclusion == "failure") | .name] | join(", ") | if . == "" then "no step failed; the job did" else . end)"')
+          # A job canceled before any step ran has no failed step: its
+          # failure annotation says why, such as no runner taking it.
+          failed=$(gh run view "$RUN_ID" --json jobs \
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")
+              | [.databaseId, .name, .conclusion, ([.steps[] | select(.conclusion == "failure") | .name] | join(", "))] | @tsv' \
+            | while IFS=$'\t' read -r id job how steps; do
+                if [ -z "$steps" ]; then
+                  steps=$(gh api "repos/$GH_REPO/check-runs/$id/annotations" \
+                    --jq '[.[] | select(.annotation_level == "failure") | .message] | join("; ")')
+                  steps="$how, no step failed${steps:+: $steps}"
+                fi
+                echo "- **$job**: $steps"
+              done)
           body=$(printf '%s\n\n%s\n\n%s\n' \
-            "[$NAME]($RUN_URL) $CONCLUSION on a $EVENT of \`$BRANCH\` at ${SHA:0:7}." \
+            "[$NAME]($RUN_URL) $CONCLUSION on a $EVENT of \`$BRANCH\` at ${SHA:0:7}, attempt $ATTEMPT." \
             "${failed:-No job reported a failure; see the run.}" \
             "The run's logs and artifacts are on its page.")
           if [ -n "$open" ]; then
