@@ -1,4 +1,4 @@
-# Every task's controls, each night, on a GitHub-hosted Android 15 emulator
+# Every task's controls, once a week, on a GitHub-hosted Android 15 emulator
 # and an iOS 26.5 simulator: the reference solution must pass, and doing
 # nothing and the wrong thing must fail. They drive no model and spend
 # nothing, so this runs free;
@@ -14,7 +14,7 @@ name: Controls
 
 on:
   schedule:
-    - cron: '0 10 * * *' # 03:00 Pacific in summer, 02:00 in winter
+    - cron: '0 10 * * 0' # Sundays, 03:00 Pacific in summer, 02:00 in winter
   workflow_dispatch:
   pull_request:
 
