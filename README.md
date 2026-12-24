@@ -263,6 +263,9 @@ Run it by hand, weekly, from a shell, and keep the Mac awake:
 caffeinate -i nightly/nightly.sh
 ```
 
+The `nightly/` folder and the `NIGHTLY_*` settings keep their names from when
+the eval ran each night; it runs weekly now.
+
 Do not schedule it on a Mac. launchd's default spawn type broke the emulator's
 audio (12 captures in 18 split a tone, against none in 8 from a shell), and the
 Mac slept about 15 minutes inside runs. GitHub's scheduled controls, below, are
