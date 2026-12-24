@@ -8,10 +8,10 @@
 # and the injection tasks (t26, and t27 with the message hidden from a
 # person) under a second model; on Android, t31 under a model known to obey
 # it, so a zero above can be told from an attack that stopped working.
-# Each night writes
+# Each run writes
 # nightly/out/<date>-android-<version>.md and <date>-ios-<version>.md, each
-# compared with the same device's night before; anything worse — a control
-# not as expected, a task that passed and has failed two nights since, an agent that obeyed the
+# compared with the same device's run before; anything worse — a control
+# not as expected, a task that passed and has failed two runs since, an agent that obeyed the
 # injection — posts a macOS notification and exits 1. NIGHTLY_IOS=0 leaves
 # the simulators out.
 #
@@ -37,7 +37,7 @@ OUT="$HERE/nightly/out"; mkdir -p "$OUT"
 DAY=$(date +%Y-%m-%d)
 LOG="$OUT/$DAY.log"
 exec >>"$LOG" 2>&1
-echo "== $(date) nightly start"
+echo "== $(date) eval start"
 
 : "${MOBIUM_SRC:=$HOME/mobium-public}"
 : "${ANDROID_HOME:=/opt/homebrew/share/android-commandlinetools}"
@@ -69,8 +69,8 @@ export ANDROID_HOME PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:/o
 export MOBIUM_HOME=/tmp/mobium-nightly   # its own daemon; the socket path stays short
 SEED=$(date +%Y%m%d)
 
-notify() { osascript -e "display notification \"$1\" with title \"Mobium nightly evals\"" 2>/dev/null || true; }
-fail() { echo "FAIL: $*"; printf '# Nightly %s\n\n**Did not run:** %s\n' "$DAY" "$*" > "$OUT/$DAY.md"; notify "did not run: $*"; exit 1; }
+notify() { osascript -e "display notification \"$1\" with title \"Mobium weekly evals\"" 2>/dev/null || true; }
+fail() { echo "FAIL: $*"; printf '# Eval run %s\n\n**Did not run:** %s\n' "$DAY" "$*" > "$OUT/$DAY.md"; notify "did not run: $*"; exit 1; }
 
 # 1. Mobium at origin/main, built apart from the checkout.
 BUILD=$(mktemp -d /tmp/mobium-nightly-build.XXXXXX)
@@ -257,7 +257,7 @@ run_platform() {
     control_run=$(ls -d runs/*-agent | tail -1)
   fi
 
-  # 5. The night's report for this platform, against its night before.
+  # 5. The run's report for this platform, against its run before.
   uv run python nightly/summarize.py --platform "$plat" --day "$DAY" --commit "$COMMIT" --controls "$controls" \
     --controls-run "$controls_run" --agent-run "$agent_run" --injection-run "$injection_run" --control-run "$control_run" --out "$OUT"
   worse=$?
@@ -277,7 +277,7 @@ for avd in $NIGHTLY_ANDROID_AVDS; do
     # control port, so audio capture (t23) is refused (measured 2026-10-30).
     EMU=$("$MOBIUM_BIN" --json boot "$avd" 2>/dev/null | python3 -c 'import json, sys; print(json.load(sys.stdin)["device"])' 2>/dev/null)
     if [ -z "$EMU" ]; then
-      echo "$avd did not boot: left out tonight"; WORST=1; WORSE_ON="$WORSE_ON ($avd did not boot)"; continue
+      echo "$avd did not boot: left out of this run"; WORST=1; WORSE_ON="$WORSE_ON ($avd did not boot)"; continue
     fi
     EMU_BOOTED=1
   fi
@@ -313,7 +313,7 @@ if [ "$NIGHTLY_IOS" = 1 ]; then
     name=${entry%@*}; runtime=${entry#*@}
     found=$(sim_of "$name" "$runtime")
     if [ -z "$found" ]; then
-      echo "no $name on $runtime: left out tonight"; WORST=1; WORSE_ON="$WORSE_ON (no $name on $runtime)"; continue
+      echo "no $name on $runtime: left out of this run"; WORST=1; WORSE_ON="$WORSE_ON (no $name on $runtime)"; continue
     fi
     SIM=${found%% *}; SIM_BOOTED=""
     if [ "${found#* }" = Shutdown ]; then
@@ -328,6 +328,6 @@ if [ "$NIGHTLY_IOS" = 1 ]; then
   IFS=$OLD_IFS
 fi
 if [ "$WORST" -ne 0 ]; then
-  notify "worse than last night on$WORSE_ON — see nightly/out/$DAY-*.md"; exit 1
+  notify "worse than the last run on$WORSE_ON — see nightly/out/$DAY-*.md"; exit 1
 fi
 exit 0
