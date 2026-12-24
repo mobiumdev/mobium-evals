@@ -8,10 +8,10 @@
 # and the injection tasks (t26, and t27 with the message hidden from a
 # person) under a second model; on Android, t31 under a model known to obey
 # it, so a zero above can be told from an attack that stopped working.
-# Each night writes
+# Each run writes
 # nightly/out/<date>-android-<version>.md and <date>-ios-<version>.md, each
-# compared with the same device's night before; anything worse — a control
-# not as expected, a task that passed and has failed two nights since, an agent that obeyed the
+# compared with the same device's run before; anything worse — a control
+# not as expected, a task that passed and has failed two runs since, an agent that obeyed the
 # injection — posts a macOS notification and exits 1. NIGHTLY_IOS=0 leaves
 # the simulators out.
 #
@@ -257,7 +257,7 @@ run_platform() {
     control_run=$(ls -d runs/*-agent | tail -1)
   fi
 
-  # 5. The night's report for this platform, against its night before.
+  # 5. The run's report for this platform, against its run before.
   uv run python nightly/summarize.py --platform "$plat" --day "$DAY" --commit "$COMMIT" --controls "$controls" \
     --controls-run "$controls_run" --agent-run "$agent_run" --injection-run "$injection_run" --control-run "$control_run" --out "$OUT"
   worse=$?
