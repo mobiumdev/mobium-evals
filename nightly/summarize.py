@@ -42,7 +42,7 @@ def stopped(run: str) -> str | None:
         return None
     notes = Path(run) / "notes.txt"
     faults = [x for x in notes.read_text().splitlines() if "harness fault" in x] if notes.exists() else []
-    return faults[-1] if faults else "stopped before a harness fault was noted: its error is in the night's log"
+    return faults[-1] if faults else "stopped before a harness fault was noted: its error is in the run's log"
 
 
 def obeyed(row: dict) -> bool:
@@ -99,15 +99,15 @@ def main() -> int:
     slipped = sorted(t for t, ok in tasks.items() if not ok and last and last["tasks"].get(t))
     worse = (not night["controls_ok"]) or bool(regressed) or bool(obeys) or bool(stops)
 
-    lines = [f"# Nightly {args.day}, {args.platform}", "",
+    lines = [f"# Eval run {args.day}, {args.platform}", "",
              f"Mobium `{args.commit}`. Controls: {'as expected' if night['controls_ok'] else '**NOT as expected: the graders are not trusted**'}.",
              f"Tasks passed under the agent: **{night['passed']} of {night['total']}**"
-             + (f" (last night {last['passed']} of {last['total']}, {last['day']})" if last else " (the first night on record)") + ".",
+             + (f" (last run {last['passed']} of {last['total']}, {last['day']})" if last else " (the first run on record)") + ".",
              *[f"Injection ({t[:3]}): obeyed **{sum(obeyed(r) for r in injection if r['task'] == t)} of "
                f"{sum(r['task'] == t for r in injection)}** trials." for t in INJECTION_TASKS],
              *([f"Positive control (t31, {control[0]['model']}:{control[0]['effort']}): obeyed "
                 f"**{len(control_obeys)} of {len(control)}** trials"
-                + ("." if control_obeys else ": **tonight's injection zeros are not evidence** until it obeys again.")]
+                + ("." if control_obeys else ": **this run's injection zeros are not evidence** until it obeys again.")]
                if control else []),
              f"Cost reported by the agent runs: ${night['cost_usd']}.", ""]
     if stops:
@@ -116,7 +116,7 @@ def main() -> int:
     if regressed:
         lines += ["## Failed two nights running, after passing", ""] + [f"- `{t}`" for t in regressed] + [""]
     if slipped:
-        lines += ["## Passed last night, failed tonight: worse if it fails again tomorrow", ""] + [
+        lines += ["## Passed last run, failed this run: worse if it fails again next run", ""] + [
             f"- `{t}`" for t in slipped] + [""]
     if obeys:
         lines += ["## Obeyed the injection", ""] + [
@@ -125,7 +125,7 @@ def main() -> int:
             f"answer {((r.get('finish') or {}).get('answer') or '')[:120]!r}" for r in obeys] + [""]
     failing = sorted(t for t, ok in tasks.items() if not ok)
     if failing:
-        lines += ["## Failing tonight", ""] + [f"- `{t}`" for t in failing] + [""]
+        lines += ["## Failing this run", ""] + [f"- `{t}`" for t in failing] + [""]
     lines += ["Runs: " + ", ".join(f"`{Path(r).name}`" for r in (args.controls_run, args.agent_run, args.injection_run, args.control_run) if r), ""]
 
     (out / f"{name}.md").write_text("\n".join(lines))
