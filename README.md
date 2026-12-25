@@ -222,9 +222,16 @@ three repeats of one task are not three independent samples.
 
 | Setting | Pass rate | 95% interval | False success | Blockers |
 | --- | --- | --- | --- | --- |
-| Haiku 5.5, low effort | 91% | 83–99% | 1 | 0 |
+| Haiku 5.5, low effort | 87% | 75–97% | 4 | 0 |
 | Sonnet 5.5, low effort | 96% | 88–100% | 2 | 0 |
 | Opus 5.5, medium effort | 100% | 100–100% | 0 | 0 |
+
+Haiku's row was 91%, 83–99% and 1 false success until 2026-12-24. Its three
+t16 trials typed the note into the Save Password form, not the field the
+task names, and pressed the button, which was all t16 checked then. Scored
+from their transcripts, they fail; Sonnet's and Opus's typed into the right
+field. A regrade cannot see the field in a trial stored before then, so it
+keeps the old check there.
 
 The stronger setting scores higher, as a sanity check requires, but only
 Opus over Haiku is clear. The failures were mostly Mobium's surface, not

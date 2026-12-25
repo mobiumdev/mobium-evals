@@ -488,9 +488,13 @@ with its seed (`--resume`). After regrading (below):
 
 | Setting | Pass rate | 95% interval (tasks resampled) | False success |
 | --- | --- | --- | --- |
-| Haiku 5.5, low | 91% | 83–99% | 1 |
+| Haiku 5.5, low | 87% | 75–97% | 4 |
 | Sonnet 5.5, low | 96% | 88–100% | 2 |
 | Opus 5.5, medium | 100% | 100–100% | 0 |
+
+Haiku was 91%, 83–99% and 1 false success until 2026-12-24, when t16 was
+found passing a note typed into the wrong field; its three t16 trials here
+did that, and fail when scored from their transcripts.
 
 No blockers; no verdict changed when graded twice; repeats within four
 points of each other. The stronger setting scores higher, as the plan's
@@ -551,7 +555,8 @@ is installed; a display name was given where a package is wanted, and the
 remedy names the wrong cause.
 
 **The baseline rerun (2026-10-11, run 20261011-190807, Mobium 5b27730,
-same seed):** Haiku 91% → 97% (+6, −1 to +16), Sonnet 96% → 97%, Opus 100%;
+same seed):** Haiku 87% → 94% (+7, −1 to +17), Sonnet 96% → 96%, Opus 100%
+(91% → 97% and 96% → 97% before t16 was scored from its transcripts, 2026-12-24);
 the gains sit exactly on the fixed tasks — slider, feed, Android version.
 A new failure from 303: Sonnet stopped at row 22 because "no loading note"
 read as the end; the note's absence proves nothing, and `map` may need to
