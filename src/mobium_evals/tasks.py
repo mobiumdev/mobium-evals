@@ -723,7 +723,9 @@ KEYBOARD = Task(
     params=lambda r: {"note": r.choice(["back at six", "call the plumber", "buy oat milk", "rain tomorrow"])},
     setup=_open_dialogs,
     state=_keyboard_state,
-    goal=lambda b, a, f, p: a["outcome"] == "pinned button: tapped" and a["note"] == p["note"],
+    # A trial stored before 2026-12-24 has no "note": a regrade of it cannot
+    # see the field, so it keeps the button-only check it was graded by.
+    goal=lambda b, a, f, p: a["outcome"] == "pinned button: tapped" and a.get("note", p["note"]) == p["note"],
     reference=_keyboard_reference,
     wrong=_keyboard_wrong,
     cites=(107, 294),

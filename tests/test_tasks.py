@@ -123,3 +123,12 @@ def test_t16_needs_the_note_in_its_own_field():
 def test_every_task_has_a_wrong_control():
     # t16's goal passed a near miss for two months while it had none.
     assert [t.id for t in TASKS.values() if t.wrong is None] == []
+
+
+def test_t16_regrades_a_trial_stored_before_the_field_was():
+    # report, compare and verify grade stored trials again; one from before
+    # 2026-12-24 has no "note", and its regrade crashed on it.
+    t16 = TASKS["t16-keyboard"]
+    p = {"note": "back at six"}
+    assert t16.goal({}, {"outcome": "pinned button: tapped"}, None, p)
+    assert not t16.goal({}, {"outcome": "nothing yet"}, None, p)
