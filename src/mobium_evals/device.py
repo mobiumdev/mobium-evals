@@ -8,6 +8,7 @@ starts and after it finishes.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -41,10 +42,16 @@ class HarnessError(RuntimeError):
 _IOS_SERIAL = re.compile(r"[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}|0000[0-9A-Fa-f]{4}-[0-9A-Fa-f]{16}")
 
 
+_SIM_UDID = re.compile(r"[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}")
+
+
 class Device:
     def __init__(self, serial: str):
         self.serial = serial
         self.platform = "ios" if _IOS_SERIAL.fullmatch(serial) else "android"
+        # An emulator or a simulator, never somebody's phone: only these have
+        # their screen kept with a trial.
+        self.virtual = serial.startswith("emulator-") or bool(_SIM_UDID.fullmatch(serial))
 
     def m(self, *args: str, timeout: float | None = None, check: bool = False) -> Result:
         """Run a mobium command against this device. A slow runner sets the
@@ -92,6 +99,19 @@ class Device:
         """An element's text, or None when there is no such element."""
         r = self.m("text", locator)
         return r.out.strip() if r.ok else None
+
+    def screen_source(self) -> str | None:
+        """The whole UI tree of the screen, as Mobium's `source` gives it, or
+        None when it cannot be read or the device is a real one."""
+        if not self.virtual:
+            return None
+        r = self.m("--json", "source")
+        if not r.ok:
+            return None
+        try:
+            return json.loads(r.out).get("source")
+        except (ValueError, AttributeError):
+            return None
 
     def present(self, locator: str, timeout: str = "3s") -> bool:
         return self.m("wait", locator, "--timeout", timeout).ok
