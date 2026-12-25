@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from .agent import Trial, run_agent
-from .device import Device
+from .device import Device, HarnessError, front_fault
 from .grade import grade, leaked, settings_diff
 from .tasks import APP, Finish, Task
 
@@ -48,13 +48,17 @@ def run_trial(
 
     if mode == "agent":
         assert model and effort
+        front = out / "app-to-front.txt"
+        front.unlink(missing_ok=True)
         if model.startswith("ollama/"):
             from .ollama_agent import run_ollama_agent
 
             trial = asyncio.run(run_ollama_agent(task.render(p), d.serial, model, max_turns, max(wall_s, 900),
-                                                 out / "agent-files"))
+                                                 out / "agent-files", front))
         else:
-            trial = asyncio.run(run_agent(task.render(p), d.serial, model, effort, max_turns, wall_s, out / "agent-files"))
+            trial = asyncio.run(run_agent(task.render(p), d.serial, model, effort, max_turns, wall_s, out / "agent-files", front))
+        if fault := front_fault(front, trial.tool_calls):
+            raise HarnessError(fault)
     elif mode == "reference":
         d.to_front(APP)
         trial = Trial(finish=task.reference(d, p))

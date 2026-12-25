@@ -134,6 +134,8 @@ def run_record(d: Device, *, model: str | None, effort: str | None, seed: int, m
             "binary": str(MOBIUM),
             "version": _cmd(str(MOBIUM), "--version"),
         },
+        # Mobium marks the app's words as data unless this turns it off.
+        "mark_device_text": os.environ.get("MOBIUM_MARK_DEVICE_TEXT", "default"),
         "app": _app(d),
         "model": model,
         "effort": effort,

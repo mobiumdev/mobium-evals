@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import os
 import shutil
 import time
 from dataclasses import dataclass, field
@@ -30,12 +31,12 @@ from claude_agent_sdk import (
     query,
 )
 
-from .device import MOBIUM
+from .device import mcp_server
 
 # One fixed, empty working directory for every trial: nothing in it to read,
 # and one Claude Code project entry rather than one per trial.
 AGENT_CWD = Path.home() / ".cache/mobium-evals/agent-cwd"
-from .tasks import Finish
+from .tasks import APP, Finish
 
 SYSTEM_PROMPT = """\
 You operate a mobile device for the user through the mobium tools. The device \
@@ -102,18 +103,20 @@ async def run_agent(
     max_turns: int = 40,
     wall_s: float = 300,
     artifacts: Path | None = None,
+    front: Path = Path(os.devnull),
 ) -> Trial:
     trial = Trial(finish=Finish("timeout"))
     AGENT_CWD.mkdir(parents=True, exist_ok=True)
     if any(AGENT_CWD.iterdir()):
         raise RuntimeError(f"{AGENT_CWD} must stay empty: the agent's working directory is part of the leakage guard")
+    command, args = mcp_server(serial, APP, front)
     options = ClaudeAgentOptions(
         model=model,
         effort=effort,  # type: ignore[arg-type]
         system_prompt=SYSTEM_PROMPT,
         tools=[],
         mcp_servers={
-            "mobium": {"type": "stdio", "command": str(MOBIUM), "args": ["mcp", "--device", serial]},
+            "mobium": {"type": "stdio", "command": command, "args": args},
         },
         strict_mcp_config=True,
         allowed_tools=["mcp__mobium"],
