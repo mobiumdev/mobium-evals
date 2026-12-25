@@ -28,8 +28,8 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from .agent import AGENT_CWD, FINISH_SCHEMA, Trial
-from .device import MOBIUM
-from .tasks import Finish
+from .device import mcp_server
+from .tasks import APP, Finish
 
 OLLAMA = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
 # Mobium's 73 tools are about 27,000 tokens: Ollama's default window would
@@ -122,7 +122,7 @@ async def _chat(model: str) -> Chat:
 
 
 async def run_ollama_agent(prompt: str, serial: str, model: str, max_turns: int = 40, wall_s: float = 900,
-                           artifacts: Path | None = None) -> Trial:
+                           artifacts: Path | None = None, front: Path = Path(os.devnull)) -> Trial:
     """One trial: `mobium mcp` for this device, the model by its Ollama name
     (`ollama/llama3.1:8b` → `llama3.1:8b`)."""
     from mcp import ClientSession, StdioServerParameters
@@ -133,7 +133,8 @@ async def run_ollama_agent(prompt: str, serial: str, model: str, max_turns: int 
         raise RuntimeError(f"{AGENT_CWD} must stay empty: the agent's working directory is part of the leakage guard")
     start = time.monotonic()
     trial = Trial(finish=Finish("timeout"))
-    params = StdioServerParameters(command=str(MOBIUM), args=["mcp", "--device", serial], cwd=str(AGENT_CWD))
+    command, args = mcp_server(serial, APP, front)
+    params = StdioServerParameters(command=command, args=args, cwd=str(AGENT_CWD))
     try:
         async with stdio_client(params) as (r, w):
             async with ClientSession(r, w) as session:

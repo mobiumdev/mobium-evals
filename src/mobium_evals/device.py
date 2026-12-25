@@ -12,6 +12,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,10 +46,31 @@ _IOS_SERIAL = re.compile(r"[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}|
 _SIM_UDID = re.compile(r"[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}")
 
 
+def is_ios(serial: str) -> bool:
+    return bool(_IOS_SERIAL.fullmatch(serial))
+
+
+def mcp_server(serial: str, app: str, front: Path) -> tuple[str, list[str]]:
+    """The command and arguments of an agent's `mobium mcp`. On iOS it goes
+    through mcp_front.py, which brings app forward before the agent's first
+    call and writes how that went to `front`."""
+    server = [str(MOBIUM), "mcp", "--device", serial]
+    if is_ios(serial):
+        server = [sys.executable, "-I", str(Path(__file__).with_name("mcp_front.py")), app, str(front), *server]
+    return server[0], server[1:]
+
+
+def front_fault(front: Path) -> str | None:
+    """Why the app could not be brought forward, or None when it was, or when
+    nothing asked for it."""
+    said = front.read_text().strip() if front.exists() else "ok"
+    return None if said == "ok" else f"{front.name}: the app was not brought to the front: {said}"
+
+
 class Device:
     def __init__(self, serial: str):
         self.serial = serial
-        self.platform = "ios" if _IOS_SERIAL.fullmatch(serial) else "android"
+        self.platform = "ios" if is_ios(serial) else "android"
         # An emulator or a simulator, never somebody's phone: only these have
         # their screen kept with a trial.
         self.virtual = serial.startswith("emulator-") or bool(_SIM_UDID.fullmatch(serial))
