@@ -413,7 +413,12 @@ without its transcripts. `record.json` says what
 it ran on: the Mobium commit and whether the tree was dirty, the MobiumApp
 build, the model and effort, the device and its system image, the task set
 and the seed. A run whose record is incomplete is not reported. Each trial
-has its `verdict.json` and `transcript.jsonl`.
+has its `verdict.json` and `transcript.jsonl`, and on an emulator or a
+simulator `final-screen.xml`: the whole UI tree as the trial left it, read
+before the grader's own reads scroll anything. A grader written later can
+read what this one never asked for; until 2026-12-24 a trial kept only what
+its goal read, and t16's past runs could not be graded again for the field
+it then began to check. A real phone's screen is never kept.
 
 **Read the transcripts before trusting a number.** The first "blocker" here
 was a password leak that turned out to be the app's own hint on screen, and

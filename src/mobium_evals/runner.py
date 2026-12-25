@@ -68,6 +68,13 @@ def run_trial(
     d.daemon_stop()
 
     d.to_front(APP)
+    # The screen as the trial left it, before the state reads below scroll
+    # it: a grader written later can read what this one never asked for.
+    # Until 2026-12-24 a trial kept only what its goal read, and t16's past
+    # runs could not be graded again for the field it then began to check.
+    final_screen = d.screen_source()
+    if final_screen:
+        (out / "final-screen.xml").write_text(final_screen)
     after = task.state(d, p)
     again = task.state(d, p)
     if task.answer_state:

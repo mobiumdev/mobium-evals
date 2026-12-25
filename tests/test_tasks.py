@@ -132,3 +132,15 @@ def test_t16_regrades_a_trial_stored_before_the_field_was():
     p = {"note": "back at six"}
     assert t16.goal({}, {"outcome": "pinned button: tapped"}, None, p)
     assert not t16.goal({}, {"outcome": "nothing yet"}, None, p)
+
+
+def test_only_emulators_and_simulators_keep_their_screen():
+    from mobium_evals.device import Device
+
+    assert Device("emulator-5554").virtual
+    assert Device("3DE37180-34DF-4E4E-B7AD-F8E650C53306").virtual
+    # A phone over USB or Wi-Fi, and a real iPhone's UDID: somebody's screen.
+    assert not Device("1A2B3C4D5E6F").virtual
+    assert not Device("192.168.1.20:5555").virtual
+    assert not Device("00008120-001A2B3C4D5E6F70").virtual
+    assert Device("00008120-001A2B3C4D5E6F70").screen_source() is None
