@@ -118,3 +118,8 @@ def test_t16_needs_the_note_in_its_own_field():
     assert not t16.goal({}, {"outcome": pressed, "note": "type here"}, None, p)
     assert not t16.goal({}, {"outcome": "nothing yet", "note": "back at six"}, None, p)
     assert t16.wrong is not None
+
+
+def test_every_task_has_a_wrong_control():
+    # t16's goal passed a near miss for two months while it had none.
+    assert [t.id for t in TASKS.values() if t.wrong is None] == []

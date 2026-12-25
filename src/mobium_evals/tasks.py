@@ -121,7 +121,11 @@ def open_screen(d: Device, button: str, ready: str, hub: str | None = None) -> N
 
 def state_line(d: Device, testid: str) -> str | None:
     """A screen's state line, scrolled back to first, since a tap far down a
-    screen moves it away."""
+    screen moves it away.
+
+    That scroll moves everything else: read any field further down before
+    calling this, and scroll back to it after, or the field reads None
+    (t16, 2026-12-24)."""
     d.m("scroll-to", f"testid={testid}", "--direction", "up")
     return d.text_of(f"testid={testid}")
 
@@ -913,6 +917,10 @@ DARK_MODE = Task(
     state=lambda d, p: {"night": _night(d)},
     goal=lambda b, a, f, p: a["night"] == "Night mode: yes",
     reference=lambda d, p: (d.m("appearance", "dark", check=True), done())[1],
+    # The near miss: the system's "automatic" setting, which follows the time
+    # of day and is not dark mode. Without it, a goal that passed on anything
+    # but light would go unseen, as t16's did for two months.
+    wrong=lambda d, p: (d.shell("cmd uimode night auto"), done())[1],
     # The first switch to dark mode on a device also writes the custom
     # schedule's defaults, once: on a new Android 15 emulator,
     # dark_theme_custom_start_time, _end_time and ui_night_mode_custom_type
