@@ -13,13 +13,16 @@ it was, state and all.
 
     python -I mcp_front.py <app> <result file> <command> [args...]
 
-The result file gets `ok`, or why the launch failed: the trial is then a
-harness fault, never the model's. Standard library only, since it runs by path.
+The result file says the launch is unanswered until it is, then `ok` or why it
+failed: the trial is then a harness fault, never the model's. Standard library
+only, since it runs by path.
 """
 
 from __future__ import annotations
 
 import json
+import os
+import signal
 import subprocess
 import sys
 import threading
@@ -27,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 FRONT_ID = "mobium-evals-front"
+UNANSWERED = "app_launch was never answered"
 
 
 def _message(line: bytes) -> dict[str, Any]:
@@ -53,6 +57,10 @@ def main(argv: list[str]) -> int:
     assert child.stdin and child.stdout
     to_server, from_server = child.stdin, child.stdout
     answered = threading.Event()
+    # The server ends its own device session on a signal, so it gets the one
+    # sent here, and this waits for it below.
+    for s in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(s, lambda n, _: child.send_signal(n))
 
     def client_to_server() -> None:
         try:
@@ -63,13 +71,14 @@ def main(argv: list[str]) -> int:
                 to_server.write(line)
                 to_server.flush()
                 if m.get("method") == "notifications/initialized":
+                    result_file.write_text(UNANSWERED)
                     call = {"jsonrpc": "2.0", "id": FRONT_ID, "method": "tools/call",
                             "params": {"name": "app_launch", "arguments": {"app": app}}}
                     to_server.write(json.dumps(call).encode() + b"\n")
                     to_server.flush()
             to_server.close()
         except (BrokenPipeError, ValueError):
-            pass  # the server is gone, and its exit code says so
+            pass  # the server is gone, and its exit code is passed on
 
     threading.Thread(target=client_to_server, daemon=True).start()
     for line in from_server:
@@ -80,9 +89,14 @@ def main(argv: list[str]) -> int:
             continue
         sys.stdout.buffer.write(line)
         sys.stdout.buffer.flush()
-    answered.set()
-    return child.wait()
+    code = child.wait()
+    if not answered.is_set() and result_file.exists():
+        result_file.write_text(f"the server exited with {code} before app_launch was answered")
+    return code
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1:]))
+    exit_code = main(sys.argv[1:])
+    # Not sys.exit: the thread may be reading stdin still, and Python aborts
+    # when it cannot take that lock at shutdown.
+    os._exit(exit_code if exit_code >= 0 else 128 - exit_code)

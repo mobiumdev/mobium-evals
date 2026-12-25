@@ -17,6 +17,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from .mcp_front import UNANSWERED
+
 MOBIUM = Path(os.environ.get("MOBIUM_BIN", Path.home() / "mobium-public/bin/mobium"))
 MOBIUM_REPO = Path(os.environ.get("MOBIUM_REPO", Path.home() / "mobium-public"))
 
@@ -60,10 +62,13 @@ def mcp_server(serial: str, app: str, front: Path) -> tuple[str, list[str]]:
     return server[0], server[1:]
 
 
-def front_fault(front: Path) -> str | None:
+def front_fault(front: Path, calls: int) -> str | None:
     """Why the app could not be brought forward, or None when it was, or when
-    nothing asked for it."""
+    nothing asked for it. An agent that made no call may finish before the
+    launch is answered, and that is its own result."""
     said = front.read_text().strip() if front.exists() else "ok"
+    if said == UNANSWERED and not calls:
+        return None
     return None if said == "ok" else f"{front.name}: the app was not brought to the front: {said}"
 
 

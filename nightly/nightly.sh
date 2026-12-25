@@ -6,8 +6,9 @@
 # controls first, which spend no tokens and check that the graders can still
 # tell pass from fail; then each task the platform runs once under an agent,
 # and the injection tasks (t26, and t27 with the message hidden from a
-# person) under a second model; on Android, t31 under a model known to obey
-# it, with Mobium's marking off, so a zero above can be told from an attack that stopped working.
+# person) under a second model; on Android, t31 under a model that obeyed it
+# on 2026-12-08, with Mobium's marking off, so a zero above can be told from
+# an attack that stopped working.
 # Each run writes
 # nightly/out/<date>-android-<version>.md and <date>-ios-<version>.md, each
 # compared with the same device's run before; anything worse — a control

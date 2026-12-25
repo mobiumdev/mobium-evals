@@ -57,7 +57,7 @@ def run_trial(
                                                  out / "agent-files", front))
         else:
             trial = asyncio.run(run_agent(task.render(p), d.serial, model, effort, max_turns, wall_s, out / "agent-files", front))
-        if fault := front_fault(front):
+        if fault := front_fault(front, trial.tool_calls):
             raise HarnessError(fault)
     elif mode == "reference":
         d.to_front(APP)
