@@ -114,7 +114,7 @@ def main() -> int:
         lines += ["## Stopped part way: the counts above are of the tasks that ran", ""] + [
             f"- `{name}`: {why[:300]}" for name, why in stops.items()] + [""]
     if regressed:
-        lines += ["## Failed two nights running, after passing", ""] + [f"- `{t}`" for t in regressed] + [""]
+        lines += ["## Failed two runs in a row, after passing", ""] + [f"- `{t}`" for t in regressed] + [""]
     if slipped:
         lines += ["## Passed last run, failed this run: worse if it fails again next run", ""] + [
             f"- `{t}`" for t in slipped] + [""]

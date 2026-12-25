@@ -126,9 +126,16 @@ def _boot_same_serial(d: Device, avd: str) -> str:
     # boot answered (2026-10-30), and the app check below needs it.
     for _ in range(60):
         if d.adb("shell", "pm", "path", "android").out.startswith("package:"):
-            return f"booted {avd} as {serial}"
+            break
         time.sleep(1)
-    raise HarnessError(f"{avd} booted again as {serial}, but its package manager never answered")
+    else:
+        raise HarnessError(f"{avd} booted again as {serial}, but its package manager never answered")
+    # A cold boot leaves the lock screen up, and every launch after it is
+    # refused as locked (2026-12-24). This types mobium's PIN if it is set.
+    u = subprocess.run([str(MOBIUM), "--device", serial, "lock", "unlock"], capture_output=True, text=True, timeout=60)
+    if u.returncode != 0:
+        raise HarnessError(f"{avd} booted again as {serial}, but stayed locked: {(u.stdout or u.stderr).strip()[:300]}")
+    return f"booted {avd} as {serial}"
 
 
 # Seconds; a test makes them short.
