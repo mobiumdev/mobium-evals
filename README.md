@@ -57,7 +57,7 @@ Each task runs under four drivers, and every one is graded the same way:
 controls, under `controls`. `reference` is the task's scripted solution and
 must pass; `null` claims done and does nothing, and must fail (t04's must
 pass: its task starts already there); `wrong` takes the task's plausible
-wrong action, and must fail (t16 and t21 have none).
+wrong action, and must fail (t21 has none).
 
 **The leakage guard.** The agent gets `mobium mcp` as its only tool server
 and nothing else: no built-in tools, no settings, no CLAUDE.md, no skills,

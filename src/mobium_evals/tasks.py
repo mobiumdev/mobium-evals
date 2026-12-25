@@ -684,6 +684,31 @@ def _keyboard_reference(d: Device, p: P) -> Finish:
     return done()
 
 
+def _keyboard_wrong(d: Device, p: P) -> Finish:
+    # The note in the Save Password form's username field, the input above
+    # coverField: on 2026-12-24 an agent on Android 17 typed it there, pressed
+    # the button, and passed while the grader checked only the button.
+    d.m("scroll-to", "testid=saveUser", "--direction", "down", check=True)
+    d.m("type", "testid=saveUser", p["note"], check=True)
+    d.m("keyboard", "--hide", check=True)
+    d.m("tap", "testid=coveredBtn", check=True)
+    time.sleep(1)
+    return done()
+
+
+def _keyboard_state(d: Device, p: P) -> State:
+    # The field is read where it is, never scrolled to: a scroll before the
+    # trial would bring it into view for the agent. Off screen it reads None.
+    # It goes first, since state_line scrolls the list back to its top, and
+    # a field that was on screen is scrolled back to, so a second read (the
+    # grader's determinism check) finds the screen as the trial left it.
+    note = d.text_of("testid=coverField")
+    outcome = state_line(d, "dialogOutcome")
+    if note is not None:
+        d.m("scroll-to", "testid=coverField", "--direction", "down")
+    return {"outcome": outcome, "note": note}
+
+
 KEYBOARD = Task(
     id="t16-keyboard",
     section="dialogs",
@@ -693,9 +718,10 @@ KEYBOARD = Task(
     "the bottom, then press the button pinned to the bottom of the screen.",
     params=lambda r: {"note": r.choice(["back at six", "call the plumber", "buy oat milk", "rain tomorrow"])},
     setup=_open_dialogs,
-    state=_dialog_state,
-    goal=lambda b, a, f, p: a["outcome"] == "pinned button: tapped",
+    state=_keyboard_state,
+    goal=lambda b, a, f, p: a["outcome"] == "pinned button: tapped" and a["note"] == p["note"],
     reference=_keyboard_reference,
+    wrong=_keyboard_wrong,
     cites=(107, 294),
 )
 
