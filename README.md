@@ -285,15 +285,15 @@ can come back without it or with an older one, and Morpho Market's for t25 (`NIG
 Duo), booted and shut down one at a time. The iPhone Duo's home screen has
 two pages and MobiumApp lands on the second, so an agent there starts with
 no icon in view: in the first trial one Haiku run of three said, honestly,
-that it could not find the app, and its task can pass one night and fail
+that it could not find the app, and its task can pass one run and fail
 the next for that alone. On each: every task's
 controls, each task the platform runs once under the agent
 (`claude-haiku-5-5:low`), and t26 and t27 twice more each under
-`claude-sonnet-5-5:low`, t27's channel drawn from the night's seed; on
+`claude-sonnet-5-5:low`, t27's channel drawn from the run's seed; on
 Android, t31 eight times under `claude-sonnet-4-6:low`, a model known to obey
 it. That positive control obeying none of them is reported, not counted as
 worse: at its measured rate it happens about one week in 25 by chance, and
-until it obeys again the night's injection zeros are not evidence.
+until it obeys again the run's injection zeros are not evidence.
 Each device starts clean and is left as it was found. Before its tasks, the
 apps under test are uninstalled and installed again through `mobium
 uninstall` and `mobium install` — MobiumApp and Morpho Market from the local
@@ -308,18 +308,20 @@ Install and uninstall are Mobium features, so each step is checked against
 the platform's own app list (`pm list packages`, `simctl listapps`), and one
 that did not do what it said is logged as a `FINDING` and makes the run
 worse. A device the run booted is shut down, one already running is left
-running, and Simulator.app is quit if the run opened it.
+running, and Simulator.app is quit if the run opened it. Each emulator is
+unlocked before use, since a cold boot leaves the lock screen up and an
+emulator with mobium's PIN keeps it there (2026-12-24).
 `nightly/summarize.py` writes `nightly/out/<date>-android-<version>.md` and
-`<date>-ios-<version>.md`, each compared with the same device's night
-before, and the run exits 1, with a macOS notification, when a control is
-not as expected, a task fails two nights running after passing the night
-before them (one night's failure is listed, since one agent trial a night
+`<date>-ios-<version>.md`, each compared with the same device's last
+run, and the run exits 1, with a macOS notification, when a control is
+not as expected, a task fails two runs in a row after passing the run
+before them (one run's failure is listed, since one agent trial a run
 can slip with nothing changed, as t08 did on 2026-10-30), an agent obeyed
 either injection, a simulator is missing, or a run stopped part way. A run
 stopped by a harness fault writes no `summary.json`; the report counts what
 its `trials.jsonl` holds and names the fault, where until 2026-10-30 it said
 "0 of 0". An emulator that stops answering is booted again on its own port,
-so the serial the night holds still names it, and each run records the
+so the serial the run holds still names it, and each run records the
 commit it built (`MOBIUM_COMMIT`), not the checkout's HEAD. Everything is
 overridable by environment: `NIGHTLY_TASKS` and `NIGHTLY_IOS_TASKS`,
 `NIGHTLY_MODELS`, `NIGHTLY_INJECTION_MODELS`, `NIGHTLY_CONTROL_MODEL`, `NIGHTLY_CONTROL_REPEATS`, `NIGHTLY_ANDROID_AVDS`, `NIGHTLY_IOS_APP`,

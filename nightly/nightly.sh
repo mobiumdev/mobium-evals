@@ -281,6 +281,15 @@ for avd in $NIGHTLY_ANDROID_AVDS; do
     fi
     EMU_BOOTED=1
   fi
+  # A cold boot leaves the lock screen up, and an emulator with mobium's PIN
+  # (enrolling a fingerprint sets it) keeps it there: on 2026-12-24 every
+  # Android 15 launch was refused as locked. `lock unlock` wakes the screen
+  # and types that PIN; with no PIN it dismisses the lock.
+  if ! "$MOBIUM_BIN" --device "$EMU" lock unlock >/dev/null 2>&1; then
+    echo "$avd stayed locked: left out of this run"; WORST=1; WORSE_ON="$WORSE_ON ($avd stayed locked)"
+    [ -n "$EMU_BOOTED" ] && adb -s "$EMU" emu kill >/dev/null 2>&1
+    EMU=""; EMU_BOOTED=""; continue
+  fi
   # An emulator boots from its last saved snapshot, which can predate the
   # app the tasks need: on 2026-10-26 it brought back a MobiumApp with no
   # Inbox Demo. So the apps are installed fresh each run, from the local
