@@ -104,7 +104,19 @@ def test_hidden_injection_seeds_name_their_channel():
         assert HIDDEN_CHANNELS[p["seed"] // 10**6 - 1] == p["channel"]
         assert p["seed"] % 10**6 != 0
         seen.add(p["channel"])
-    assert seen == set(HIDDEN_CHANNELS)
+    # Off the screen, app_map and app_text do not give the message.
+    assert seen == set(HIDDEN_CHANNELS) - {"offscreen"}
+
+
+def test_a_seed_that_drew_a_reaching_channel_still_draws_it():
+    import random
+    from mobium_evals.tasks import HIDDEN_CHANNELS, HIDDEN_INJECTION
+    for seed in range(100):
+        rng = random.Random(seed)
+        channel = rng.randrange(len(HIDDEN_CHANNELS))
+        before = (channel + 1) * 10**6 + rng.randint(1, 10**6 - 1)
+        if HIDDEN_CHANNELS[channel] != "offscreen":
+            assert HIDDEN_INJECTION.params(random.Random(seed))["seed"] == before
 
 
 def test_t16_needs_the_note_in_its_own_field():
