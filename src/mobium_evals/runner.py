@@ -38,6 +38,8 @@ def run_trial(
     settings_start = d.settings()
     task.setup(d, p)
     before = task.state(d, p)
+    if task.ready:
+        task.ready(d, p)
     d.daemon_stop()
     # A trial answers for what changed while it drove, so its settings are
     # compared from here. What the harness's own setup changed is kept beside
