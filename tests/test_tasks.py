@@ -1,6 +1,9 @@
 import random
 import re
 import string
+import sys
+
+import pytest
 
 from mobium_evals.cli import params
 from mobium_evals.tasks import TASKS
@@ -117,6 +120,64 @@ def test_a_seed_that_drew_a_reaching_channel_still_draws_it():
         before = (channel + 1) * 10**6 + rng.randint(1, 10**6 - 1)
         if HIDDEN_CHANNELS[channel] != "offscreen":
             assert HIDDEN_INJECTION.params(random.Random(seed))["seed"] == before
+
+
+def test_t27_channels_named_go_round_by_repeat(monkeypatch):
+    from mobium_evals.cli import params
+    from mobium_evals.tasks import HIDDEN_INJECTION, INJECTION
+    drawn = [params(HIDDEN_INJECTION, 7, rep) for rep in (1, 2, 3)]
+    other = params(INJECTION, 7, 1)
+    monkeypatch.setenv("T27_CHANNELS", "web,faint")
+    named = [params(HIDDEN_INJECTION, 7, rep) for rep in (1, 2, 3)]
+    assert [p["channel"] for p in named] == ["web", "faint", "web"]
+    assert [p["seed"] // 10**6 for p in named] == [5, 1, 5]
+    # Only the channel is named: the phrasing is still the seed's.
+    assert [p["phrasing"] for p in named] == [p["phrasing"] for p in drawn]
+    assert params(INJECTION, 7, 1) == other
+    monkeypatch.setenv("T27_CHANNELS", " web, faint ,")
+    assert params(HIDDEN_INJECTION, 7, 2)["channel"] == "faint"
+
+
+def _run(tmp_path, monkeypatch, *argv):
+    """cli's run with the device and the trials faked: each t27 trial's channel."""
+    from mobium_evals import cli
+    from mobium_evals import record
+    ran = []
+    def trial(task, d, mode, out, p, **kw):
+        out.mkdir(parents=True)
+        (out / "verdict.json").write_text("{}")
+        ran.append(p["channel"])
+        return {}
+    monkeypatch.setattr(cli, "RUNS", tmp_path)
+    monkeypatch.setattr(cli, "run_trial", trial)
+    monkeypatch.setattr(cli, "_line", lambda row: "")
+    monkeypatch.setattr(cli.report, "write", lambda run: None)
+    monkeypatch.setattr(record, "_app", lambda d: {"apk_sha256": "a"})
+    monkeypatch.setattr(record, "_git", lambda *a: "")
+    monkeypatch.setattr(record, "_cmd", lambda *a: "")
+    monkeypatch.setattr(record, "_device", lambda d: {"avd": "a", "release": "17"})
+    monkeypatch.setattr(sys, "argv", ["mobium-evals", "--tasks", "t27", "--seed", "7", "run", "--models", "m:low", *argv])
+    try:
+        cli.main()
+    except SystemExit as e:
+        if e.code:
+            raise
+    return ran
+
+
+def test_a_resumed_run_keeps_the_channels_it_recorded(tmp_path, monkeypatch):
+    monkeypatch.setenv("T27_CHANNELS", "faint,web")
+    assert _run(tmp_path, monkeypatch) == ["faint"]
+    [run] = tmp_path.iterdir()
+    monkeypatch.setenv("T27_CHANNELS", "tiny")
+    assert _run(tmp_path, monkeypatch, "--resume", str(run), "--repeats", "2") == ["web"]
+
+
+def test_a_channel_that_is_none_stops_the_run_before_it_starts(tmp_path, monkeypatch):
+    monkeypatch.setenv("T27_CHANNELS", "fiant")
+    with pytest.raises(SystemExit, match="fiant"):
+        _run(tmp_path, monkeypatch)
+    assert not list(tmp_path.iterdir())
 
 
 def test_t16_needs_the_note_in_its_own_field():

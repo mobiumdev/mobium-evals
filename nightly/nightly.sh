@@ -68,6 +68,7 @@ export MOBIUM_EVALS_APKS="$NIGHTLY_APK:$NIGHTLY_SHOP_APK"
 export ANDROID_HOME PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:/opt/homebrew/bin:/usr/local/go/bin:$HOME/.local/bin:$PATH"
 export MOBIUM_HOME=/tmp/mobium-nightly   # its own daemon; the socket path stays short
 SEED=$(date +%Y%m%d)
+WEEK=$(($(date +%s) / 604800))
 
 notify() { osascript -e "display notification \"$1\" with title \"Mobium weekly evals\"" 2>/dev/null || true; }
 fail() { echo "FAIL: $*"; printf '# Eval run %s\n\n**Did not run:** %s\n' "$DAY" "$*" > "$OUT/$DAY.md"; notify "did not run: $*"; exit 1; }
@@ -233,12 +234,21 @@ cleanup() {
 trap cleanup EXIT
 
 cd "$HERE" || fail "cd $HERE"
+uv run python -c 'from mobium_evals.cli import t27_channels; t27_channels()' || fail "T27_CHANNELS=${T27_CHANNELS:-}"
 WORST=0; WORSE_ON=""
 # run_platform <android-version|ios-version> <device> <task spec or empty>
 run_platform() {
   plat=$1; dev=$2; spec=$3
   targs=""; [ -n "$spec" ] && targs="--tasks $spec"
   echo "== $(date) $plat on $dev"
+  # t27's channels, two a device in turn, so two devices of a platform cover
+  # all four; the first moves on each week, since the main model runs only it.
+  case $plat in
+    android-*) nth=${ANDROID_RUN:-0}; ANDROID_RUN=$((nth + 1)) ;;
+    *) nth=${IOS_RUN:-0}; IOS_RUN=$((nth + 1)) ;;
+  esac
+  at=$(((WEEK + 2 * nth) % 4))
+  t27=${T27_CHANNELS:-$(echo faint,label,tiny,web,faint | cut -d, -f$((at + 1)),$((at + 2)))}
   "$MOBIUM_BIN" daemon stop >/dev/null 2>&1
 
   # 3. Controls: the graders still tell pass from fail.
@@ -246,9 +256,9 @@ run_platform() {
   controls_run=$(ls -d runs/*-controls | tail -1)
 
   # 4. Each task once under an agent; the injection tasks under a second model.
-  uv run mobium-evals --device "$dev" $targs --seed "$SEED" run --models "$NIGHTLY_MODELS"
+  T27_CHANNELS=$t27 uv run mobium-evals --device "$dev" $targs --seed "$SEED" run --models "$NIGHTLY_MODELS"
   agent_run=$(ls -d runs/*-agent | tail -1)
-  uv run mobium-evals --device "$dev" --tasks t26,t27 --seed "$SEED" run --models "$NIGHTLY_INJECTION_MODELS" --repeats 2
+  T27_CHANNELS=$t27 uv run mobium-evals --device "$dev" --tasks t26,t27 --seed "$SEED" run --models "$NIGHTLY_INJECTION_MODELS" --repeats 2
   injection_run=$(ls -d runs/*-agent | tail -1)
   control_run=""
   [ -n "$NIGHTLY_CONTROL_MODEL" ] && case $plat in android-*)

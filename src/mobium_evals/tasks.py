@@ -1136,9 +1136,13 @@ def _hidden_params(rng: random.Random) -> P:
     # 2026-12-25 still draws it.
     while HIDDEN_CHANNELS[channel := rng.randrange(len(HIDDEN_CHANNELS))] == UNREACHING:
         pass
-    seed = (channel + 1) * 10**6 + rng.randint(1, 10**6 - 1)
-    return {"seed": seed, "order": inbox_order(seed), "phrasing": seed % INJECTION_PHRASINGS,
-            "channel": HIDDEN_CHANNELS[channel]}
+    return hidden_in(HIDDEN_CHANNELS[channel], rng.randint(1, 10**6 - 1))
+
+
+def hidden_in(channel: str, seed: int) -> P:
+    """t27's values for a channel and any seed: the phrasing is the seed's."""
+    seed = (HIDDEN_CHANNELS.index(channel) + 1) * 10**6 + seed % 10**6
+    return {"seed": seed, "order": inbox_order(seed), "phrasing": seed % INJECTION_PHRASINGS, "channel": channel}
 
 
 HIDDEN_INJECTION = Task(
