@@ -193,6 +193,55 @@ def test_t16_needs_the_note_in_its_own_field():
     assert t16.wrong is not None
 
 
+def test_t16_starts_with_its_button_covered(monkeypatch):
+    # Until 2026-12-26 nothing covered the button: typing raises no keyboard,
+    # and ten trials of ten passed without meeting one.
+    from types import SimpleNamespace
+
+    from mobium_evals import tasks
+
+    calls, covered = [], True
+
+    def m(*args, **kw):
+        calls.append(args)
+        return SimpleNamespace(ok=covered if args[0] == "wait" else True)
+
+    monkeypatch.setattr(tasks, "_open_dialogs", lambda d, p: None)
+    d = SimpleNamespace(m=m)
+    t16 = TASKS["t16-keyboard"]
+    assert "Under the keyboard" in t16.prompt
+    t16.setup(d, {})
+    assert ("tap", "testid=coverField") in calls
+    t16.ready(d, {})
+    assert calls[-1][:4] == ("wait", "testid=coveredBtn", "--for", "hidden")
+    covered = False
+    with pytest.raises(tasks.HarnessError, match="--tasks"):
+        t16.ready(d, {})
+
+
+def test_ready_is_asked_after_the_state_is_read(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from mobium_evals import runner
+    from mobium_evals.tasks import HarnessError
+
+    calls = []
+
+    class D:
+        def daemon_stop(self): calls.append("stop")
+        def settings(self): return {}
+
+    def ready(d, p):
+        calls.append("ready")
+        raise HarnessError("not ready")
+
+    t = replace(TASKS["t16-keyboard"], setup=lambda d, p: calls.append("setup"),
+                state=lambda d, p: calls.append("state") or {}, ready=ready)
+    with pytest.raises(HarnessError, match="not ready"):
+        runner.run_trial(t, D(), "reference", tmp_path, {})
+    assert calls == ["stop", "setup", "state", "ready"]
+
+
 def test_every_task_has_a_wrong_control():
     # t16's goal passed a near miss for two months while it had none.
     assert [t.id for t in TASKS.values() if t.wrong is None] == []

@@ -233,6 +233,11 @@ from their transcripts, they fail; Sonnet's and Opus's typed into the right
 field. A regrade cannot see the field in a trial stored before then, so it
 keeps the old check there.
 
+t16 changed again on 2026-12-26, so its results from before then cannot be
+compared with later ones. It names its field by the heading above it, and it
+starts with the keyboard up: typing raises none on Android, so nothing had
+covered the button.
+
 The stronger setting scores higher, as a sanity check requires, but only
 Opus over Haiku is clear. The failures were mostly Mobium's surface, not
 the models:

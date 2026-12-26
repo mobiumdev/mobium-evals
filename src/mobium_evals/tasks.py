@@ -81,6 +81,9 @@ class Task:
     # variants), so doing nothing is the right answer and the null control
     # must pass; the wrong action is the negative control.
     already_there: bool = False
+    # ready(device, p): raises unless the screen is still as setup left it,
+    # asked last before the agent starts: reading the state scrolls.
+    ready: Callable[[Device, P], None] | None = None
     platforms: tuple[str, ...] = ("android",)
     cites: tuple[int, ...] = field(default=())  # CHALLENGES entries
     # CHALLENGES entries an agent's failure on this task led to: the inner
@@ -679,7 +682,23 @@ TOAST = Task(
 # --- 16. the button the keyboard covers ---------------------------------------------
 
 
+def _keyboard_setup(d: Device, p: P) -> None:
+    """The keyboard is over the button from the start: typing sets the text
+    without raising it, so until 2026-12-26 nothing covered the button."""
+    _open_dialogs(d, p)
+    d.m("scroll-to", "testid=coverField", "--direction", "down", check=True)
+    d.m("tap", "testid=coverField", check=True)
+
+
+def _keyboard_ready(d: Device, p: P) -> None:
+    # What the keyboard covers is not in Android's tree. Not "the keyboard is
+    # up", which is true of the small toolbar a hardware keyboard can leave.
+    if not d.m("wait", "testid=coveredBtn", "--for", "hidden", "--timeout", "3s").ok:
+        raise HarnessError("t16's button is not under the keyboard; to run without it, name the other tasks with --tasks")
+
+
 def _keyboard_reference(d: Device, p: P) -> Finish:
+    d.m("keyboard", "--hide", check=True)
     d.m("scroll-to", "testid=coverField", "--direction", "down", check=True)
     d.m("type", "testid=coverField", p["note"], check=True)
     d.m("keyboard", "--hide", check=True)
@@ -692,6 +711,7 @@ def _keyboard_wrong(d: Device, p: P) -> Finish:
     # The note in the Save Password form's username field, the input above
     # coverField: on 2026-12-24 an agent on Android 17 typed it there, pressed
     # the button, and passed while the grader checked only the button.
+    d.m("keyboard", "--hide", check=True)
     d.m("scroll-to", "testid=saveUser", "--direction", "down", check=True)
     d.m("type", "testid=saveUser", p["note"], check=True)
     d.m("keyboard", "--hide", check=True)
@@ -701,8 +721,8 @@ def _keyboard_wrong(d: Device, p: P) -> Finish:
 
 
 def _keyboard_state(d: Device, p: P) -> State:
-    # The field is read where it is, never scrolled to: a scroll before the
-    # trial would bring it into view for the agent. Off screen it reads None.
+    # The field is read where it is, never scrolled to. Off screen, or under
+    # the keyboard as it is before the trial, it reads None.
     # It goes first, since state_line scrolls the list back to its top, and
     # a field that was on screen is scrolled back to, so a second read (the
     # grader's determinism check) finds the screen as the trial left it.
@@ -718,10 +738,13 @@ KEYBOARD = Task(
     section="dialogs",
     title="Type a note, then press the button the keyboard covers",
     kind="action",
-    prompt="MobiumApp is open on the device, on its Dialog Demo screen. Type \"{note}\" into the field near "
-    "the bottom, then press the button pinned to the bottom of the screen.",
+    # Named by its heading: as "the field near the bottom", it was taken for
+    # one of the form above it in 18 trials of 20 (2026-12-25).
+    prompt="MobiumApp is open on the device, on its Dialog Demo screen. Type \"{note}\" into the field under the "
+    "heading \"Under the keyboard\", then press the button pinned to the bottom of the screen.",
     params=lambda r: {"note": r.choice(["back at six", "call the plumber", "buy oat milk", "rain tomorrow"])},
-    setup=_open_dialogs,
+    setup=_keyboard_setup,
+    ready=_keyboard_ready,
     state=_keyboard_state,
     # A trial stored before 2026-12-24 has no "note": a regrade of it cannot
     # see the field, so it keeps the button-only check it was graded by.
