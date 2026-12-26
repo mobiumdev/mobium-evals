@@ -92,3 +92,6 @@ def test_compare_pairs_trials_and_lists_what_moved(tmp_path):
         (d / "record.json").write_text(json.dumps(rec))
     text = compare(tmp_path / "old", tmp_path / "new").read_text()
     assert "Paired trials: 2" in text and "**t01-x** [m:low]: 0/1 → 1/1" in text and "t02-x" not in text.split("moved")[1]
+    assert "t27" not in text
+    (tmp_path / "new/record.json").write_text(json.dumps({**rec, "t27_channels": "tiny,web"}))
+    assert "t27's channels: the seed's → tiny,web" in compare(tmp_path / "old", tmp_path / "new").read_text()

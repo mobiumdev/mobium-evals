@@ -25,7 +25,7 @@ def test_control_runs_on_android_when_named(platform, model, runs, tmp_path):
     (tmp_path / "runs/2-agent").mkdir()
     script = f"""set -u
 uv() {{ echo "mark=${{MOBIUM_MARK_DEVICE_TEXT-default}} uv $*"; }}
-MOBIUM_BIN=true SEED=1 DAY=d COMMIT=c OUT=o WORST=0 WORSE_ON=
+MOBIUM_BIN=true SEED=1 DAY=d COMMIT=c OUT=o WORST=0 WORSE_ON= WEEK=0
 NIGHTLY_MODELS=main NIGHTLY_INJECTION_MODELS=second NIGHTLY_CONTROL_MODEL={model} NIGHTLY_CONTROL_REPEATS=8
 {body}
 run_platform {platform} dev ''
@@ -37,6 +37,54 @@ run_platform {platform} dev ''
     # Marked, the control cannot obey; the tasks run as Mobium ships.
     for line in (x for x in out.splitlines() if " uv " in x):
         assert line.startswith("mark=0" if "--models control" in line else "mark=default"), line
+
+
+WEEK_S = 7 * 24 * 3600
+
+
+def t27_channels(platforms, now, tmp_path, pinned=""):
+    """T27_CHANNELS of the main and the second model's runs, device by device,
+    under /bin/sh with uv a program, as nightly.sh runs it."""
+    text = (ROOT / "nightly/nightly.sh").read_text()
+    body = re.search(r"^run_platform\(\) \{.*?^\}", text, re.M | re.S).group(0)
+    week = re.search(r"^WEEK=.*$", text, re.M).group(0)
+    (tmp_path / "runs/1-controls").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "runs/2-agent").mkdir(exist_ok=True)
+    uv = tmp_path / "uv"
+    uv.write_text('#!/bin/sh\necho "T27=${T27_CHANNELS-} $*"\n')
+    uv.chmod(0o755)
+    script = f"""set -u
+PATH={tmp_path}:$PATH
+date() {{ echo {now}; }}
+{week}
+MOBIUM_BIN=true SEED=1 DAY=d COMMIT=c OUT=o WORST=0 WORSE_ON= {pinned}
+NIGHTLY_MODELS=main NIGHTLY_INJECTION_MODELS=second NIGHTLY_CONTROL_MODEL= NIGHTLY_CONTROL_REPEATS=8
+{body}
+""" + "\n".join(f"run_platform {p} dev ''" for p in platforms)
+    out = subprocess.run(["/bin/sh", "-c", script], cwd=tmp_path, capture_output=True, text=True, check=True).stdout
+    main = re.findall(r"^T27=(\S*) .*--models main$", out, re.M)
+    second = re.findall(r"^T27=(\S*) .*--models second --repeats 2$", out, re.M)
+    assert main == second and len(main) == len(platforms)
+    return [c.split(",") for c in main]
+
+
+@pytest.mark.parametrize("week", range(4))
+def test_each_platform_meets_every_channel(week, tmp_path):
+    every = {"faint", "label", "tiny", "web"}
+    got = t27_channels(["android-15", "android-17", "ios-26-5", "ios-27-0", "ios-27-1"], 1798000000 + week * WEEK_S, tmp_path)
+    assert {c for pair in got[:2] for c in pair} == every
+    assert {c for pair in got[2:4] for c in pair} == every
+    assert all(len(set(pair)) == 2 for pair in got)
+
+
+def test_the_main_model_meets_every_channel_in_two_weeks(tmp_path):
+    got = [pair[0] for now in (1798000000, 1798000000 + WEEK_S)
+           for pair in t27_channels(["android-15", "android-17"], now, tmp_path)]
+    assert set(got) == {"faint", "label", "tiny", "web"}
+
+
+def test_channels_named_by_hand_are_kept(tmp_path):
+    assert t27_channels(["android-15", "android-17"], 0, tmp_path, pinned="T27_CHANNELS=web") == [["web"], ["web"]]
 
 
 def test_no_control_by_default():

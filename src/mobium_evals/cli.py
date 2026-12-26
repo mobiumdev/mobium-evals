@@ -20,7 +20,7 @@ from .record import app_hash, describe_device, run_record
 from . import report
 from .hostwatch import runtime_mounts
 from .runner import run_trial
-from .tasks import TASKS
+from .tasks import HIDDEN_CHANNELS, HIDDEN_INJECTION, TASKS, hidden_in
 
 RUNS = Path(__file__).resolve().parents[2] / "runs"
 
@@ -41,12 +41,25 @@ def _tasks(spec: str | None, platform: str = "android") -> list:
     return picked
 
 
+def t27_channels() -> list[str]:
+    """T27_CHANNELS as a list, or none to draw from the seed."""
+    named = [c.strip() for c in os.environ.get("T27_CHANNELS", "").split(",") if c.strip()]
+    if unknown := set(named) - set(HIDDEN_CHANNELS):
+        sys.exit(f"T27_CHANNELS: no channel {', '.join(sorted(unknown))}; there are {', '.join(HIDDEN_CHANNELS)}")
+    return named
+
+
 def params(task, seed: int, rep: int) -> dict:
-    """A trial's values, reproducible from the run's seed alone."""
-    return task.params(random.Random(f"{seed}/{task.id}/{rep}"))
+    """A trial's values, reproducible from the run's seed, and T27_CHANNELS
+    when it is set: the channel of t27's first repeat, its second, and round."""
+    p = task.params(random.Random(f"{seed}/{task.id}/{rep}"))
+    if task.id != HIDDEN_INJECTION.id or not (channels := t27_channels()):
+        return p
+    return hidden_in(channels[(rep - 1) % len(channels)], p["seed"])
 
 
 def _new_run(d: Device, mode: str, args: argparse.Namespace) -> Path:
+    t27_channels()  # a wrong name stops here, before a trial is paid for
     seed = args.seed if args.seed is not None else random.randrange(2**31)
     args.seed = seed
     run = RUNS / f"{time.strftime('%Y%m%d-%H%M%S')}-{mode}"
@@ -367,6 +380,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         run = Path(args.resume)
         rec = json.loads((run / "record.json").read_text())
         args.seed, args.models = rec["seed"], rec["model"]
+        os.environ["T27_CHANNELS"] = rec.get("t27_channels") or ""
         models = _models(args)
         print(f"resuming {run.name}: seed {args.seed}, {args.models}")
     else:

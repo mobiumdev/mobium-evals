@@ -134,7 +134,8 @@ def write(run: Path) -> Path:
 
     # --- what ran ---------------------------------------------------------------
     w("## What ran\n")
-    w(f"- {len(rows)} trials: {len(tasks)} tasks × {len(labels)} model settings × {reps} repeat(s), seed {record['seed']}")
+    w(f"- {len(rows)} trials: {len(tasks)} tasks × {len(labels)} model settings × {reps} repeat(s), seed {record['seed']}"
+      + (f", t27 in {record['t27_channels']}" if record.get("t27_channels") else ""))
     w(f"- Mobium {record['mobium']['commit'][:7]}{' (dirty)' if record['mobium']['dirty'] else ''}; "
       f"MobiumApp {app_hash(record)}; {describe_device(record, long=True)}")
     w(f"- Agent SDK {record['driver']['claude_agent_sdk']}, {record['driver']['claude_cli']}\n")
@@ -251,6 +252,9 @@ def compare(old: Path, new: Path) -> Path:
     w(f"# {old.name} → {new.name}\n")
     w(f"- Paired trials: {len(both)} (same task, setting and repeat); seeds {ra['seed']} and {rb['seed']}"
       + ("" if ra["seed"] == rb["seed"] else " — different seeds, so the values differ"))
+    ca, cb = (r.get("t27_channels") or "the seed's" for r in (ra, rb))
+    if ca != cb:
+        w(f"- t27's channels: {ca} → {cb}, so its trials differ")
     w(f"- Mobium {ra['mobium']['commit'][:7]} → {rb['mobium']['commit'][:7]}; "
       f"MobiumApp {ra['app']['apk_sha256'][:12]} → {rb['app']['apk_sha256'][:12]}")
     ha, hb = ra.get("harness") or {"tasks.py": ra.get("tasks_version")}, rb.get("harness") or {}
